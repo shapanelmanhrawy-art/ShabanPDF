@@ -1,0 +1,33 @@
+<Window x:Class="Shaban.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Shaban Interactive PDF" Width="1280" Height="800" WindowState="Maximized"
+        FlowDirection="RightToLeft" AllowDrop="True" Background="#EEF1F5" FontFamily="Segoe UI">
+  <DockPanel>
+    <WrapPanel x:Name="TopBar" DockPanel.Dock="Top" Margin="6">
+      <Button Content="فتح ملف" Click="Open_Click"/>
+      <Button Content="السابق" Click="Previous_Click"/>
+      <TextBlock x:Name="PageLabel" VerticalAlignment="Center" Margin="10,0" FontSize="20"/>
+      <Button Content="التالي" Click="Next_Click"/>
+      <Button Content="تكبير +" Click="ZoomIn_Click"/>
+      <Button Content="تصغير −" Click="ZoomOut_Click"/>
+      <Button Content="ملاءمة العرض" Click="FitWidth_Click"/>
+      <Button Content="صفحة / صفحتان" Click="TwoPages_Click"/>
+      <Button Content="ملء الشاشة" Click="FullScreen_Click"/>
+      <Button Content="فحص السبورة" Click="DeviceCheck_Click"/>
+    </WrapPanel>
+    <ListBox x:Name="Thumbnails" DockPanel.Dock="Right" Width="180" SelectionChanged="Thumbnails_SelectionChanged">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <StackPanel Margin="6">
+            <Image Source="{Binding Image}" Width="140" MinHeight="180"/>
+            <TextBlock Text="{Binding Number}" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <ScrollViewer x:Name="Viewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" PanningMode="Both">
+      <StackPanel x:Name="Pages" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

@@ -1,0 +1,12 @@
+<Window x:Class="Shaban.App.DeviceCheckWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="فحص السبورة" WindowState="Maximized" FlowDirection="RightToLeft" FontFamily="Segoe UI"
+        Stylus.IsPressAndHoldEnabled="False">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Margin="12" FontSize="20" TextWrapping="Wrap"
+               Text="اكتب بالقلم، ثم بالإصبع، ثم بطرف القلم الخلفي، ثم مع ضغط زر القلم، ثم ضع عدة أصابع معًا."/>
+    <TextBox x:Name="Report" DockPanel.Dock="Right" Width="430" IsReadOnly="True" FontSize="17" TextWrapping="Wrap"/>
+    <InkCanvas x:Name="Ink" Background="White"/>
+  </DockPanel>
+</Window>
