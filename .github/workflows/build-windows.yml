@@ -1,0 +1,99 @@
+name: Build Windows installer
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Locate and check project files
+        run: |
+          $app = Get-ChildItem -Recurse -Filter App.csproj |
+            Where-Object { $_.Directory.Name -eq 'App' -and $_.Directory.Parent.Name -eq 'src' } |
+            Select-Object -First 1
+          if (-not $app) {
+            Write-Host "Files in the repository:"
+            git ls-files
+            throw "src/App/App.csproj was not found. Upload the folders with their structure."
+          }
+          $root = $app.Directory.Parent.Parent.FullName
+          $required = @(
+            'src/App/App.xaml', 'src/App/App.xaml.cs', 'src/App/Assets/app.ico',
+            'src/App/MainWindow.xaml', 'src/App/MainWindow.xaml.cs',
+            'src/App/DeviceCheckWindow.xaml', 'src/App/DeviceCheckWindow.xaml.cs',
+            'src/App/PdfDocumentService.cs',
+            'src/Core/Core.csproj', 'src/Core/Settings.cs', 'src/Core/ViewState.cs',
+            'tests/Tests.csproj', 'tests/Program.cs', 'tests/sample.pdf',
+            'installer/ShabanPDF.iss')
+          $missing = $required | Where-Object { -not (Test-Path (Join-Path $root $_)) }
+          if ($missing) { throw "Missing in ${root}: $($missing -join ', ')" }
+          Write-Host "Project root: $root"
+          "ROOT=$root" >> $env:GITHUB_ENV
+
+      - name: Install .NET 10 SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build WPF app
+        working-directory: ${{ env.ROOT }}
+        run: dotnet build src/App/App.csproj -c Release
+
+      - name: Run tests
+        working-directory: ${{ env.ROOT }}
+        run: dotnet run --project tests/Tests.csproj -c Release
+
+      - name: Publish app files for the installer
+        working-directory: ${{ env.ROOT }}
+        run: dotnet publish src/App/App.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Publish standalone portable EXE
+        working-directory: ${{ env.ROOT }}
+        run: |
+          dotnet publish src/App/App.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o portable
+          if ($LASTEXITCODE -ne 0) { throw "portable publish failed" }
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item portable/ShabanPDF.exe release/ShabanPDF-Portable-0.1.0.exe
+
+      - name: Build Setup.exe with Inno Setup
+        working-directory: ${{ env.ROOT }}
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup*\ISCC.exe", "$env:ProgramFiles\Inno Setup*\ISCC.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc.FullName installer\ShabanPDF.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Install and launch test
+        working-directory: ${{ env.ROOT }}
+        run: |
+          $setup = Get-ChildItem release/ShabanPDF-Setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/DIR=C:\ShabanTest' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "install failed with code $($p.ExitCode)" }
+          $sample = (Resolve-Path tests/sample.pdf).Path
+          $a = Start-Process C:\ShabanTest\ShabanPDF.exe -ArgumentList '--smoke-test', "`"$sample`"" -PassThru
+          $null = $a.Handle  # without this, ExitCode can be empty after WaitForExit
+          if (-not $a.WaitForExit(120000)) { $a.Kill(); throw "app did not exit" }
+          if ($a.ExitCode -ne 0) {
+            Get-Content "$env:TEMP\shaban-smoke.log" -ErrorAction SilentlyContinue
+            throw "smoke test failed"
+          }
+
+      - name: Upload release files
+        uses: actions/upload-artifact@v6
+        with:
+          name: ShabanPDF-Release
+          path: ${{ env.ROOT }}/release/*.exe
+          if-no-files-found: error
